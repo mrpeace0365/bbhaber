@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bb Haber</title>
+<style>
+:root{color-scheme:light;--bg:#eef1f4;--card:#fff;--ink:#14202b;--mute:#5d6b78;--line:#d5dce3;--acc:#0b63ce}
+:root.dark{color-scheme:dark;--bg:#0f1820;--card:#18242f;--ink:#e8eef3;--mute:#93a3b1;--line:#2a3a48;--acc:#62a8ff}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 12px 8px;z-index:2}
+.wrap{max-width:720px;margin:auto}
+.row{display:flex;gap:6px;align-items:center}
+h1{font:800 24px Georgia,serif;flex:1}
+button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+button{cursor:pointer}
+input{width:100%;min-width:0}
+nav{display:flex;gap:6px;overflow-x:auto;margin-top:8px}
+nav button{white-space:nowrap}
+nav button.on{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}
+#q{margin-top:8px}
+main{padding:12px}
+#status{color:var(--mute);font-size:14px;margin-bottom:8px}
+article{background:var(--card);border-radius:12px;margin-bottom:10px;overflow:hidden;cursor:pointer}
+article img{width:100%;height:90px;object-fit:cover;display:block}
+article:first-child img{height:220px}
+article>div{padding:11px 13px}
+article:not(:first-child){display:flex}
+article:not(:first-child) img{width:104px;height:auto;min-height:96px;order:2;flex:none}
+article:not(:first-child)>div{flex:1;min-width:0}
+h2{font:700 17px/1.3 Georgia,serif;overflow-wrap:anywhere}
+article:first-child h2{font-size:22px}
+small{color:var(--mute)}
+.read h2{opacity:.55}
+dialog{background:var(--card);color:var(--ink);border:0;border-radius:14px;width:min(640px,94vw);max-height:86vh;padding:16px}
+dialog::backdrop{background:#0008}
+dialog img{max-width:100%;border-radius:8px;margin:10px 0}
+dialog p{margin:10px 0}
+dialog a{color:var(--acc)}
+.src{display:flex;gap:8px;align-items:center;padding:6px 0}
+.src label{flex:1}.src input{width:auto}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="row"><h1>Bb Haber</h1>
+    <button id="ref">Yenile</button><button id="set">Kaynaklar</button><button id="theme">Tema</button></div>
+  <nav id="cats"></nav>
+  <input id="q" type="search" placeholder="Haberlerde ara">
+</div></header>
+<main class="wrap"><div id="status"></div><div id="list"></div></main>
+<dialog id="dlg"></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const CATS=['Tümü','Gündem','Dünya','Ekonomi','Spor','Teknoloji','Kaydedilenler'];
+const trt=k=>`https://www.trthaber.com/${k}_articles.rss`;
+const DEF=[
+ ['TRT Haber',trt('gundem'),'Gündem'],['NTV','https://www.ntv.com.tr/gundem.rss','Gündem'],
+ ['Habertürk','https://www.haberturk.com/rss','Gündem'],
+ ['BBC Türkçe','https://feeds.bbci.co.uk/turkce/rss.xml','Dünya'],['DW Türkçe','https://rss.dw.com/xml/rss-tur-all','Dünya'],
+ ['TRT Ekonomi',trt('ekonomi'),'Ekonomi'],['NTV Ekonomi','https://www.ntv.com.tr/ekonomi.rss','Ekonomi'],
+ ['TRT Spor',trt('spor'),'Spor'],
+ ['Webtekno','https://www.webtekno.com/rss.xml','Teknoloji'],['ShiftDelete','https://shiftdelete.net/feed','Teknoloji']
+].map(([name,url,cat])=>({name,url,cat,on:true}));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('bbh_'+k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem('bbh_'+k,JSON.stringify(v))}catch{}};
+let sources=load('src',DEF),saved=load('saved',[]),read=load('read',[]),news=load('cache',[]),cat='Tümü',busy=false;
+
+const el=(t,text,p)=>{const e=document.createElement(t);if(text)e.textContent=text;p&&p.append(e);return e};
+const safe=u=>/^https?:\/\//i.test(u||'')?u:'';
+const plain=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim();
+const when=t=>{if(!t)return'';const m=Math.max(0,(Date.now()-t)/6e4|0);return m<60?m+' dk önce':m<1440?(m/60|0)+' sa önce':new Date(t).toLocaleDateString('tr-TR')};
+
+async function get(url){
+  const r=await fetch(url,{signal:AbortSignal.timeout(9000)});
+  if(!r.ok)throw 0;return r;
+}
+function parseXml(buf){
+  const head=new TextDecoder().decode(buf.slice(0,200));
+  const enc=(head.match(/encoding=["']([\w-]+)/)||[])[1]||'utf-8';
+  const x=new DOMParser().parseFromString(new TextDecoder(enc).decode(buf),'text/xml');
+  const items=[...x.querySelectorAll('item,entry')];
+  if(!items.length)throw 0;
+  return items.map(i=>{
+    const g=n=>i.getElementsByTagName(n)[0]?.textContent.trim()||'';
+    const l=i.getElementsByTagName('link')[0];
+    const body=g('content:encoded')||g('description')||g('summary')||g('content');
+    const media=i.querySelector('enclosure[url]')||i.getElementsByTagName('media:content')[0]||i.getElementsByTagName('media:thumbnail')[0];
+    return{title:plain(g('title')),link:g('link')||l?.getAttribute('href')||'',text:plain(body),
+      date:Date.parse(g('pubDate')||g('published')||g('updated'))||0,
+      img:media?.getAttribute('url')||g('image')||(body.match(/<img[^>]+src=["']([^"']+)/i)||[])[1]||''};
+  });
+}
+async function feed(s){
+  const u=encodeURIComponent(s.url);let items;
+  try{items=parseXml(await(await get('https://api.allorigins.win/raw?url='+u)).arrayBuffer())}
+  catch{
+    const d=await(await get('https://api.rss2json.com/v1/api.json?rss_url='+u)).json();
+    if(d.status!=='ok')throw 0;
+    items=d.items.map(i=>({title:plain(i.title),link:i.link,text:plain(i.content||i.description),
+      date:Date.parse(i.pubDate.replace(' ','T')+'Z')||0,img:i.enclosure?.link||i.thumbnail||''}));
+  }
+  return items.slice(0,20).map(i=>({...i,source:s.name,cat:s.cat}));
+}
+async function refresh(){
+  if(busy)return;busy=true;$('#status').textContent='Haberler yükleniyor…';
+  const active=sources.filter(s=>s.on),got=[],bad=[];
+  await Promise.all(active.map(s=>feed(s).then(a=>got.push(...a)).catch(()=>bad.push(s.name))));
+  if(got.length){news=got.sort((a,b)=>b.date-a.date);save('cache',news)}
+  busy=false;render();
+  $('#status').textContent=(got.length?'Güncellendi: '+new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}):'Haber alınamadı. İnterneti kontrol edip Yenile’ye basın.')+(bad.length?' Alınamayan: '+bad.join(', '):'');
+}
+function picture(src,p){
+  if(!safe(src))return;
+  const i=el('img','',p);i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.onerror=()=>i.remove();i.src=src;
+}
+function render(){
+  $('#cats').replaceChildren(...CATS.map(c=>{const b=el('button',c);b.className=c===cat?'on':'';b.onclick=()=>{cat=c;render()};return b}));
+  const q=$('#q').value.toLocaleLowerCase('tr');
+  const names=new Set(sources.filter(s=>s.on).map(s=>s.name));
+  const base=cat==='Kaydedilenler'?saved:news.filter(n=>names.has(n.source)&&(cat==='Tümü'||n.cat===cat));
+  const items=base.filter(n=>(n.title+n.text).toLocaleLowerCase('tr').includes(q)).slice(0,100);
+  $('#list').replaceChildren(...items.map(n=>{
+    const a=el('article');a.tabIndex=0;if(read.includes(n.link))a.className='read';
+    picture(n.img,a);const d=el('div','',a);el('h2',n.title,d);el('small',n.source+(n.date?', '+when(n.date):''),d);
+    a.onclick=()=>open(n);a.onkeydown=e=>{if(e.key==='Enter')open(n)};return a;
+  }));
+  if(!items.length)el('p',cat==='Kaydedilenler'?'Bir haberi açıp Kaydet’e basın.':'Gösterilecek haber yok.',$('#list'));
+}
+function sheet(){
+  const d=$('#dlg');d.replaceChildren();
+  el('button','Kapat',d).onclick=()=>d.close();
+  if(!d.open)d.showModal();return d;
+}
+function open(n){
+  if(!read.includes(n.link)){read=[n.link,...read].slice(0,500);save('read',read)}
+  const d=sheet(),has=()=>saved.some(s=>s.link===n.link);
+  const b=el('button',has()?'Kayıttan çıkar':'Kaydet',d);
+  b.onclick=()=>{saved=has()?saved.filter(s=>s.link!==n.link):[n,...saved];save('saved',saved);b.textContent=has()?'Kayıttan çıkar':'Kaydet';render()};
+  el('h2',n.title,d);el('small',n.source,d);picture(n.img,d);
+  el('p',n.text.slice(0,600)+(n.text.length>600?'…':''),d);
+  if(safe(n.link)){const a=el('a','Haberin tamamını kaynağında oku',d);a.href=n.link;a.target='_blank';a.rel='noopener noreferrer'}
+  render();
+}
+function settings(){
+  const d=sheet();el('h2','Kaynaklar',d);
+  sources.forEach((s,k)=>{
+    const r=el('div','',d);r.className='src';
+    const l=el('label','',r),c=el('input','',l);c.type='checkbox';c.checked=s.on;l.append(' '+s.name+' ('+s.cat+')');
+    c.onchange=()=>{s.on=c.checked;save('src',sources);render()};
+    el('button','Sil',r).onclick=()=>{sources.splice(k,1);save('src',sources);settings();render()};
+  });
+  el('p','Yeni RSS kaynağı ekle',d);
+  const name=el('input','',d),url=el('input','',d),sel=el('select','',d);
+  name.placeholder='Kaynak adı';url.placeholder='https://… RSS adresi';
+  CATS.slice(1,-1).forEach(c=>el('option',c,sel));
+  el('button','Ekle',d).onclick=()=>{
+    if(!name.value.trim()||!safe(url.value.trim()))return;
+    sources.push({name:name.value.trim(),url:url.value.trim(),cat:sel.value,on:true});
+    save('src',sources);settings();refresh();
+  };
+}
+$('#ref').onclick=refresh;$('#set').onclick=settings;$('#q').oninput=render;
+$('#theme').onclick=()=>save('dark',document.documentElement.classList.toggle('dark'));
+document.documentElement.classList.toggle('dark',load('dark',matchMedia('(prefers-color-scheme: dark)').matches));
+render();refresh();
+</script>
+</body>
+</html>
