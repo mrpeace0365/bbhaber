@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Bb Haber</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0b63ce">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2234%22%20height%3D%2234%22%20aria-hidden%3D%22true%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%230b63ce%22/%3E%3Cpath%20d%3D%22M17%2012v40%22%20stroke%3D%22%23fff%22%20stroke-width%3D%228%22%20stroke-linecap%3D%22round%22/%3E%3Ccircle%20cx%3D%2231%22%20cy%3D%2239%22%20r%3D%2213%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%227%22/%3E%3Ccircle%20cx%3D%2248%22%20cy%3D%2216%22%20r%3D%227%22%20fill%3D%22%23ff4d4d%22/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:light;--bg:#eef1f4;--card:#fff;--ink:#14202b;--mute:#5d6b78;--line:#d5dce3;--acc:#0b63ce}
@@ -13,7 +16,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;p
 header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 12px 8px;z-index:2}
 .wrap{max-width:720px;margin:auto}
 .row{display:flex;gap:6px;align-items:center}
-h1{font:800 24px Georgia,serif;flex:1}
+h1{font:800 1.5rem Georgia,serif;flex:1}
 button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 11px}
 button{cursor:pointer}
 input{width:100%;min-width:0}
@@ -25,7 +28,7 @@ nav button.on{background:var(--acc);border-color:var(--acc);color:var(--bg);font
 #list.grid article{display:flex;flex-direction:column;margin:0}
 #list.grid article img{order:0;width:100%;height:110px;min-height:0;flex:none}
 #list.grid article>div{padding:9px 10px}
-#list.grid h2{font-size:15px}
+#list.grid h2{font-size:.94rem}
 #list.grid p{grid-column:1/-1}
 main{padding:12px}
 #status{color:var(--mute);font-size:14px;margin-bottom:8px}
@@ -36,8 +39,8 @@ article>div{padding:11px 13px}
 article:not(:first-child){display:flex}
 article:not(:first-child) img{width:104px;height:auto;min-height:96px;order:2;flex:none}
 article:not(:first-child)>div{flex:1;min-width:0}
-h2{font:700 17px/1.3 Georgia,serif;overflow-wrap:anywhere}
-article:first-child h2{font-size:22px}
+h2{font:700 1.06rem/1.3 Georgia,serif;overflow-wrap:anywhere}
+article:first-child h2{font-size:1.38rem}
 small{color:var(--mute)}
 .read h2{opacity:.55}
 dialog{background:var(--card);color:var(--ink);border:0;border-radius:14px;width:min(640px,94vw);max-height:86vh;padding:16px}
@@ -47,16 +50,19 @@ dialog p{margin:10px 0}
 dialog a{color:var(--acc)}
 .src{display:flex;gap:8px;align-items:center;padding:6px 0}
 .src label{flex:1}.src input{width:auto}
+#info{font-size:.8rem;color:var(--mute);margin-top:6px}
+#new{width:100%;margin-bottom:8px;background:var(--acc);color:var(--bg)}
+dialog button{margin:0 6px 6px 0}textarea,select{font:inherit;width:100%;color:inherit;background:var(--card)}
 </style>
 </head>
 <body>
 <header><div class="wrap">
   <div class="row"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="34" height="34" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#0b63ce"/><path d="M17 12v40" stroke="#fff" stroke-width="8" stroke-linecap="round"/><circle cx="31" cy="39" r="13" fill="none" stroke="#fff" stroke-width="7"/><circle cx="48" cy="16" r="7" fill="#ff4d4d"/></svg><h1>Bb Haber</h1>
-    <button id="ref">Yenile</button><button id="set">Kaynaklar</button><button id="theme">Tema</button></div>
-  <nav id="cats"></nav>
+    <button id="ref">Yenile</button><button id="set">Ayarlar</button><button id="theme">Tema</button></div>
+  <div id="info"></div><nav id="cats"></nav>
   <div class="row find"><input id="q" type="search" placeholder="Haberlerde ara"><button id="view"></button></div>
 </div></header>
-<main class="wrap"><div id="status"></div><div id="list"></div></main>
+<main class="wrap"><div id="status"></div><button id="new" hidden></button><div id="list"></div></main>
 <dialog id="dlg"></dialog>
 <script>
 const $=s=>document.querySelector(s);
@@ -120,11 +126,14 @@ async function feed(s){
   }
   return items.slice(0,20).map(i=>({...i,source:s.name,cat:s.cat}));
 }
-async function refresh(){
-  if(busy)return;busy=true;$('#status').textContent='Haberler yükleniyor…';
+async function refresh(quiet){
+  if(busy)return;busy=true;if(!quiet)$('#status').textContent='Haberler yükleniyor…';
   const active=sources.filter(s=>s.on),got=[],bad=[];
   await Promise.all(active.map(s=>feed(s).then(a=>got.push(...a)).catch(()=>bad.push(s.name))));
-  if(got.length){news=got.sort((a,b)=>b.date-a.date);save('cache',news)}
+  got.sort((a,b)=>b.date-a.date);
+  if(quiet){busy=false;const old=new Set(news.map(n=>n.link)),c=got.filter(n=>!old.has(n.link)).length;
+    if(c){pending=got;$('#new').textContent=c+' yeni haber';$('#new').hidden=false}return}
+  if(got.length){news=got;save('cache',news);$('#new').hidden=true}
   busy=false;render();
   $('#status').textContent=(got.length?'Güncellendi: '+new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}):'Haber alınamadı. İnterneti kontrol edip Yenile’ye basın.')+(bad.length?' Alınamayan: '+bad.join(', '):'');
 }
@@ -138,10 +147,14 @@ function render(){
   const q=$('#q').value.toLocaleLowerCase('tr');
   const names=new Set(sources.filter(s=>s.on).map(s=>s.name));
   const base=cat==='Kaydedilenler'?saved:news.filter(n=>names.has(n.source)&&(cat==='Tümü'||n.cat===cat));
-  const items=base.filter(n=>(n.title+n.text).toLocaleLowerCase('tr').includes(q)).slice(0,100);
+  const low=n=>(n.title+' '+n.text).toLocaleLowerCase('tr');
+  const block=words(prefs.block),follow=words(prefs.follow),hit=n=>follow.some(w=>low(n).includes(w));
+  let items=base.filter(n=>low(n).includes(q)&&(cat==='Kaydedilenler'||!block.some(w=>low(n).includes(w))));
+  if(cat!=='Kaydedilenler')items=merge(items).sort((a,b)=>hit(b)-hit(a));
+  items=items.slice(0,100);
   $('#list').replaceChildren(...items.map(n=>{
     const a=el('article');a.tabIndex=0;if(read.includes(n.link))a.className='read';
-    picture(n.img,a);const d=el('div','',a);el('h2',n.title,d);el('small',n.source+(n.date?', '+when(n.date):''),d);
+    picture(n.img,a);const d=el('div','',a);el('h2',n.title,d);el('small',(hit(n)?'★ ':'')+(n.others?.length?(n.others.length+1)+' kaynak: ':'')+n.source+(n.date?', '+when(n.date):''),d);
     a.onclick=()=>open(n);a.onkeydown=e=>{if(e.key==='Enter')open(n)};return a;
   }));
   if(!items.length)el('p',cat==='Kaydedilenler'?'Bir haberi açıp Kaydet’e basın.':'Gösterilecek haber yok.',$('#list'));
@@ -156,13 +169,26 @@ function open(n){
   const d=sheet(),has=()=>saved.some(s=>s.link===n.link);
   const b=el('button',has()?'Kayıttan çıkar':'Kaydet',d);
   b.onclick=()=>{saved=has()?saved.filter(s=>s.link!==n.link):[n,...saved];save('saved',saved);b.textContent=has()?'Kayıttan çıkar':'Kaydet';render()};
+  const say=el('button','Sesli oku',d);
+  say.onclick=()=>{if(speechSynthesis.speaking){speechSynthesis.cancel();say.textContent='Sesli oku';return}
+    const u=new SpeechSynthesisUtterance(n.title+'. '+n.text.slice(0,1500));u.lang='tr-TR';u.onend=()=>say.textContent='Sesli oku';speechSynthesis.speak(u);say.textContent='Durdur'};
+  const sh=el('button','Paylaş',d);
+  sh.onclick=async()=>{try{if(navigator.share)await navigator.share({title:n.title,url:n.link});else{await navigator.clipboard.writeText(n.link);sh.textContent='Bağlantı kopyalandı'}}catch{}};
   el('h2',n.title,d);el('small',n.source,d);picture(n.img,d);
   el('p',n.text.slice(0,600)+(n.text.length>600?'…':''),d);
   if(safe(n.link)){const a=el('a','Haberin tamamını kaynağında oku',d);a.href=n.link;a.target='_blank';a.rel='noopener noreferrer'}
+  (n.others||[]).filter(o=>safe(o.link)).forEach(o=>{const a=el('a',o.source+': '+o.title,el('p','',d));a.href=o.link;a.target='_blank';a.rel='noopener noreferrer'});
   render();
 }
 function settings(){
-  const d=sheet();el('h2','Kaynaklar',d);
+  const d=sheet();el('h2','Ayarlar',d);
+  el('p','Yazı boyutu',d);
+  el('button','A−',d).onclick=()=>font(-1);el('button','A+',d).onclick=()=>font(1);
+  for(const[k,label]of[['follow','Takip edilen kelimeler (virgülle)'],['block','Engellenen kelimeler (virgülle)'],['city','Hava durumu şehri']]){
+    el('p',label,d);const t=el(k==='city'?'input':'textarea','',d);t.value=prefs[k];
+    t.onchange=()=>{prefs[k]=t.value;save('prefs',prefs);render();if(k==='city')info()};
+  }
+  el('h2','Kaynaklar',d);
   sources.forEach((s,k)=>{
     const r=el('div','',d);r.className='src';
     const l=el('label','',r),c=el('input','',l);c.type='checkbox';c.checked=s.on;l.append(' '+s.name+' ('+s.cat+')');
@@ -181,7 +207,33 @@ function settings(){
 }
 $('#dlg').onclick=e=>{const d=e.currentTarget,r=d.getBoundingClientRect();
   if(e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))d.close()};
-$('#ref').onclick=refresh;$('#set').onclick=settings;$('#q').oninput=render;
+let pending=[];
+const prefs={follow:'',block:'',city:'Bursa',size:16,...load('prefs',{})};
+function words(t){return t.toLocaleLowerCase('tr').split(',').map(w=>w.trim()).filter(Boolean)}
+function font(k){prefs.size=Math.min(22,Math.max(13,prefs.size+k));save('prefs',prefs);document.documentElement.style.fontSize=prefs.size+'px';document.body.style.fontSize='1rem'}
+function merge(list){
+  const out=[];
+  for(const n of list){
+    const w=new Set(n.title.toLocaleLowerCase('tr').split(/[^\p{L}\p{N}]+/u).filter(x=>x.length>2));
+    const g=out.find(o=>o.n.source!==n.source&&Math.abs(o.n.date-n.date)<1728e5&&(()=>{const c=[...w].filter(x=>o.w.has(x)).length;return c>2&&c/(w.size+o.w.size-c)>=.45})());
+    if(g)g.n.others.push({source:n.source,title:n.title,link:n.link});else out.push({w,n:{...n,others:[]}});
+  }
+  return out.map(o=>o.n);
+}
+async function info(){
+  const json=async u=>(await get(u)).json(),out=[];
+  try{const g=(await json('https://geocoding-api.open-meteo.com/v1/search?count=1&language=tr&name='+encodeURIComponent(prefs.city))).results[0];
+    const w=await json(`https://api.open-meteo.com/v1/forecast?latitude=${g.latitude}&longitude=${g.longitude}&current=temperature_2m`);
+    out.push(g.name+' '+Math.round(w.current.temperature_2m)+'°C')}catch{}
+  try{const x=(await json('https://open.er-api.com/v6/latest/USD')).rates;out.push('Dolar '+x.TRY.toFixed(2)+' TL','Euro '+(x.TRY/x.EUR).toFixed(2)+' TL')}catch{}
+  $('#info').textContent=out.join('  |  ');
+}
+$('#new').onclick=()=>{news=pending;save('cache',news);$('#new').hidden=true;render();scrollTo(0,0)};
+$('#dlg').addEventListener('close',()=>window.speechSynthesis?.cancel());
+setInterval(()=>{if(!document.hidden){refresh(true);info()}},6e5);
+font(0);info();
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js');
+$('#ref').onclick=()=>refresh();$('#set').onclick=settings;$('#q').oninput=render;
 $('#view').onclick=()=>{grid=!grid;save('grid',grid);render()};
 $('#theme').onclick=()=>save('dark',document.documentElement.classList.toggle('dark'));
 document.documentElement.classList.toggle('dark',load('dark',matchMedia('(prefers-color-scheme: dark)').matches));
