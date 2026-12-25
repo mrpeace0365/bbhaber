@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Bb Haber</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%20width%3D%2234%22%20height%3D%2234%22%20aria-hidden%3D%22true%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%230b63ce%22/%3E%3Cpath%20d%3D%22M17%2012v40%22%20stroke%3D%22%23fff%22%20stroke-width%3D%228%22%20stroke-linecap%3D%22round%22/%3E%3Ccircle%20cx%3D%2231%22%20cy%3D%2239%22%20r%3D%2213%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%227%22/%3E%3Ccircle%20cx%3D%2248%22%20cy%3D%2216%22%20r%3D%227%22%20fill%3D%22%23ff4d4d%22/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:light;--bg:#eef1f4;--card:#fff;--ink:#14202b;--mute:#5d6b78;--line:#d5dce3;--acc:#0b63ce}
 :root.dark{color-scheme:dark;--bg:#0f1820;--card:#18242f;--ink:#e8eef3;--mute:#93a3b1;--line:#2a3a48;--acc:#62a8ff}
@@ -19,7 +20,13 @@ input{width:100%;min-width:0}
 nav{display:flex;gap:6px;overflow-x:auto;margin-top:8px}
 nav button{white-space:nowrap}
 nav button.on{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}
-#q{margin-top:8px}
+.find{margin-top:8px}.find button{white-space:nowrap}
+#list.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#list.grid article{display:flex;flex-direction:column;margin:0}
+#list.grid article img{order:0;width:100%;height:110px;min-height:0;flex:none}
+#list.grid article>div{padding:9px 10px}
+#list.grid h2{font-size:15px}
+#list.grid p{grid-column:1/-1}
 main{padding:12px}
 #status{color:var(--mute);font-size:14px;margin-bottom:8px}
 article{background:var(--card);border-radius:12px;margin-bottom:10px;overflow:hidden;cursor:pointer}
@@ -44,10 +51,10 @@ dialog a{color:var(--acc)}
 </head>
 <body>
 <header><div class="wrap">
-  <div class="row"><h1>Bb Haber</h1>
+  <div class="row"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="34" height="34" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#0b63ce"/><path d="M17 12v40" stroke="#fff" stroke-width="8" stroke-linecap="round"/><circle cx="31" cy="39" r="13" fill="none" stroke="#fff" stroke-width="7"/><circle cx="48" cy="16" r="7" fill="#ff4d4d"/></svg><h1>Bb Haber</h1>
     <button id="ref">Yenile</button><button id="set">Kaynaklar</button><button id="theme">Tema</button></div>
   <nav id="cats"></nav>
-  <input id="q" type="search" placeholder="Haberlerde ara">
+  <div class="row find"><input id="q" type="search" placeholder="Haberlerde ara"><button id="view"></button></div>
 </div></header>
 <main class="wrap"><div id="status"></div><div id="list"></div></main>
 <dialog id="dlg"></dialog>
@@ -62,11 +69,21 @@ const DEF=[
  ['TRT Ekonomi',trt('ekonomi'),'Ekonomi'],['NTV Ekonomi','https://www.ntv.com.tr/ekonomi.rss','Ekonomi'],
  ['TRT Spor',trt('spor'),'Spor'],
  ['Webtekno','https://www.webtekno.com/rss.xml','Teknoloji'],['ShiftDelete','https://shiftdelete.net/feed','Teknoloji']
+ ,['Anadolu Ajansı','https://www.aa.com.tr/tr/rss/default?cat=guncel','Gündem'],
+ ['Sabah','https://www.sabah.com.tr/rss/gundem.xml','Gündem'],
+ ['Cumhuriyet','https://www.cumhuriyet.com.tr/rss/son_dakika.xml','Gündem'],
+ ['Euronews','https://tr.euronews.com/rss','Dünya'],
+ ['Sabah Ekonomi','https://www.sabah.com.tr/rss/ekonomi.xml','Ekonomi'],
+ ['Habertürk Spor','https://www.haberturk.com/rss/spor.xml','Spor'],
+ ['Sabah Spor','https://www.sabah.com.tr/rss/spor.xml','Spor'],
+ ['Webrazzi','https://webrazzi.com/feed/','Teknoloji'],
+ ['Technopat','https://www.technopat.net/feed/','Teknoloji']
 ].map(([name,url,cat])=>({name,url,cat,on:true}));
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('bbh_'+k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem('bbh_'+k,JSON.stringify(v))}catch{}};
-let sources=load('src',DEF),saved=load('saved',[]),read=load('read',[]),news=load('cache',[]),cat='Tümü',busy=false;
+let sources=load('src',DEF),saved=load('saved',[]),read=load('read',[]),news=load('cache',[]),cat='Tümü',busy=false,grid=load('grid',false);
 
+if(!load('v2',false)){sources.push(...DEF.slice(10).filter(d=>!sources.some(s=>s.url===d.url)));save('src',sources);save('v2',true)}
 const el=(t,text,p)=>{const e=document.createElement(t);if(text)e.textContent=text;p&&p.append(e);return e};
 const safe=u=>/^https?:\/\//i.test(u||'')?u:'';
 const plain=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim();
@@ -116,6 +133,7 @@ function picture(src,p){
   const i=el('img','',p);i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.onerror=()=>i.remove();i.src=src;
 }
 function render(){
+  $('#list').className=grid?'grid':'';$('#view').textContent=grid?'Liste görünümü':'Kutu görünümü';
   $('#cats').replaceChildren(...CATS.map(c=>{const b=el('button',c);b.className=c===cat?'on':'';b.onclick=()=>{cat=c;render()};return b}));
   const q=$('#q').value.toLocaleLowerCase('tr');
   const names=new Set(sources.filter(s=>s.on).map(s=>s.name));
@@ -161,7 +179,10 @@ function settings(){
     save('src',sources);settings();refresh();
   };
 }
+$('#dlg').onclick=e=>{const d=e.currentTarget,r=d.getBoundingClientRect();
+  if(e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))d.close()};
 $('#ref').onclick=refresh;$('#set').onclick=settings;$('#q').oninput=render;
+$('#view').onclick=()=>{grid=!grid;save('grid',grid);render()};
 $('#theme').onclick=()=>save('dark',document.documentElement.classList.toggle('dark'));
 document.documentElement.classList.toggle('dark',load('dark',matchMedia('(prefers-color-scheme: dark)').matches));
 render();refresh();
