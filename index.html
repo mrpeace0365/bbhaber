@@ -70,8 +70,9 @@ dialog button{margin:0 6px 6px 0}textarea,select{font:inherit;width:100%;color:i
   <div id="info"></div><nav id="cats"></nav>
   <div class="row find"><input id="q" type="search" placeholder="Haberlerde ara"><button id="view"></button></div>
 </div></header>
-<main class="wrap"><div id="status"></div><button id="new" hidden></button><div id="list"></div></main>
+<main class="wrap"><div id="status"></div><button id="new" hidden></button><div id="list"></div><p><small><a href="gizlilik.html" style="color:inherit">Gizlilik</a></small></p></main>
 <dialog id="dlg"></dialog>
+<script src="config.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const CATS=['Tümü','Gündem','Dünya','Ekonomi','Spor','Teknoloji','Kaydedilenler'];
@@ -92,12 +93,24 @@ const DEF=[
  ['Sabah Spor','https://www.sabah.com.tr/rss/spor.xml','Spor'],
  ['Webrazzi','https://webrazzi.com/feed/','Teknoloji'],
  ['Technopat','https://www.technopat.net/feed/','Teknoloji']
+,
+ ['BirGün','https://www.birgun.net/rss/home','Gündem'],
+ ['Evrensel','https://www.evrensel.net/rss/haber.xml','Gündem'],
+ ['Diken','https://www.diken.com.tr/feed/','Gündem'],
+ ['Bianet','https://bianet.org/biamag.rss','Gündem'],
+ ['T24','https://t24.com.tr/rss','Gündem'],
+ ['Sözcü','https://www.sozcu.com.tr/rss/gundem.xml','Gündem'],
+ ['Türkiye Gazetesi','https://www.turkiyegazetesi.com.tr/feed','Gündem'],
+ ['Yeni Akit','https://www.yeniakit.com.tr/rss/haber/gundem','Gündem'],
+ ['TGRT Haber','https://www.tgrthaber.com/rss/manset','Gündem'],
+ ['Dünya Gazetesi','https://www.dunya.com/rss','Ekonomi']
 ].map(([name,url,cat])=>({name,url,cat,on:true}));
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('bbh_'+k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem('bbh_'+k,JSON.stringify(v))}catch{}};
 let sources=load('src',DEF),saved=load('saved',[]),read=load('read',[]),news=load('cache',[]),cat='Tümü',busy=false,grid=load('grid',false);
 
 if(!load('v2',false)){sources.push(...DEF.slice(10).filter(d=>!sources.some(s=>s.url===d.url)));save('src',sources);save('v2',true)}
+if(!load('v3',false)){sources.push(...DEF.slice(19).filter(d=>!sources.some(s=>s.url===d.url)));save('src',sources);save('v3',true)}
 const el=(t,text,p)=>{const e=document.createElement(t);if(text)e.textContent=text;p&&p.append(e);return e};
 const safe=u=>/^https?:\/\//i.test(u||'')?u:'';
 const plain=h=>new DOMParser().parseFromString(h||'','text/html').body.textContent.trim();
@@ -174,6 +187,7 @@ function sheet(){
 }
 function open(n){
   if(!read.includes(n.link)){read=[n.link,...read].slice(0,500);save('read',read)}
+  track('okumalar',{baslik:n.title,kaynak:n.source,link:n.link});
   const d=sheet(),has=()=>saved.some(s=>s.link===n.link);
   const b=el('button',has()?'Kayıttan çıkar':'Kaydet',d);
   b.onclick=()=>{saved=has()?saved.filter(s=>s.link!==n.link):[n,...saved];save('saved',saved);b.textContent=has()?'Kayıttan çıkar':'Kaydet';render()};
@@ -247,6 +261,18 @@ for(const e of [$('header h1'),$('header h1').previousElementSibling]){e.style.c
 $('#view').onclick=()=>{grid=!grid;save('grid',grid);render()};
 $('#theme').onclick=()=>save('dark',document.documentElement.classList.toggle('dark'));
 document.documentElement.classList.toggle('dark',load('dark',matchMedia('(prefers-color-scheme: dark)').matches));
+let ipReq;
+async function track(col,data){
+  try{
+    if(typeof FB==='undefined'||FB.projectId==='PROJE_ID')return;
+    ipReq??=fetch('https://api.ipify.org?format=json').then(r=>r.json()).then(j=>j.ip).catch(()=>'bilinmiyor');
+    const all={...data,gun:new Date().toLocaleDateString('sv-SE'),ip:await ipReq};
+    const fields=Object.fromEntries(Object.entries(all).map(([k,v])=>[k,{stringValue:String(v).slice(0,500)}]));
+    fields.zaman={timestampValue:new Date().toISOString()};
+    await fetch(`https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/${col}?key=${FB.apiKey}`,{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({fields})});
+  }catch{}
+}
+try{if(!sessionStorage.bbh){sessionStorage.bbh=1;track('girisler',{})}}catch{}
 render();refresh();
 </script>
 </body>
